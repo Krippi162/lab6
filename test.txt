@@ -1,0 +1,289 @@
+Тестування сервісу скорочення посилань (ЛР 6)
+Команди curl у форматі, який генерує Swagger UI (Try it out -> Execute).
+Під кожною командою — фактична відповідь сервера.
+Дата: 2026-12-06 13:43
+
+=== POST /api/links ===
+
+# 1. POST /api/links — автоматичний код -> очікується 201
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://lnu.edu.ua/"
+}'
+# Відповідь: HTTP 201
+# Location: /api/links/16PNloc
+# {"code":"16PNloc","url":"https://lnu.edu.ua/","shortUrl":"http://localhost:8080/16PNloc","clicks":0,"createdAt":"2026-12-06T11:43:31.658Z"}
+
+# 2. POST /api/links — власний alias -> очікується 201
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://github.com/",
+  "alias": "github"
+}'
+# Відповідь: HTTP 201
+# Location: /api/links/github
+# {"code":"github","url":"https://github.com/","shortUrl":"http://localhost:8080/github","clicks":0,"createdAt":"2026-12-06T11:43:32.124Z"}
+
+# 3. POST /api/links — alias уже зайнятий -> очікується 409
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://example.org/",
+  "alias": "github"
+}'
+# Відповідь: HTTP 409
+# {"error":{"code":"ALIAS_TAKEN","message":"Alias 'github' is already taken"}}
+
+# 4. POST /api/links — alias зарезервований -> очікується 409
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://example.org/",
+  "alias": "docs"
+}'
+# Відповідь: HTTP 409
+# {"error":{"code":"ALIAS_TAKEN","message":"Alias 'docs' is reserved"}}
+
+# 5. POST /api/links — не адреса -> очікується 400
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "not a url"
+}'
+# Відповідь: HTTP 400
+# {"error":{"code":"VALIDATION_ERROR","message":"Field 'url' must be a valid http(s) URL"}}
+
+# 6. POST /api/links — протокол не http/https -> очікується 400
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "javascript:alert(1)"
+}'
+# Відповідь: HTTP 400
+# {"error":{"code":"VALIDATION_ERROR","message":"Field 'url' must use http or https protocol"}}
+
+# 7. POST /api/links — неправильний формат alias -> очікується 400
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://a.com",
+  "alias": "a!"
+}'
+# Відповідь: HTTP 400
+# {"error":{"code":"VALIDATION_ERROR","message":"Field 'alias' must be 3-32 characters: letters, digits, '_' or '-'"}}
+
+# 8. POST /api/links — поле, яке формує лише сервер -> очікується 400
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://a.com",
+  "clicks": 100
+}'
+# Відповідь: HTTP 400
+# {"error":{"code":"VALIDATION_ERROR","message":"Unknown field 'clicks'"}}
+
+# 9. POST /api/links — невалідний JSON -> очікується 400
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": '
+# Відповідь: HTTP 400
+# {"error":{"code":"VALIDATION_ERROR","message":"Request body is not valid JSON"}}
+
+=== GET /api/links ===
+
+# 10. GET /api/links — перелік -> очікується 200
+curl -X 'GET' \
+  'http://localhost:8080/api/links?limit=10' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 200
+# {"items":[{"code":"github","url":"https://github.com/","shortUrl":"http://localhost:8080/github","clicks":0,"createdAt":"2026-12-06T11:43:32.124Z"},{"code":"16PNloc","url":"https://lnu.edu.ua/","shortUrl":"http://localhost:8080/16PNloc","clicks":0,"createdAt":"2026-12-06T11:43:31.658Z"},{"code":"9o1OPDp","url":"https://lnu.edu.ua/","shortUrl":"http://localhost:8080/9o1OPDp","clicks":0,"createdAt":"2026-12-06T11:38:38.812Z"},{"code":"e3s1Xiq","url":"https://lnu.edu.ua/","shortUrl":"http://localhost:8080/e3s1Xiq","clicks":0,"createdAt":"2026-12-06T11:24:54.089Z"}],"total":4,"limit":10,"offset":0}
+
+# 11. GET /api/links — некоректний limit -> очікується 400
+curl -X 'GET' \
+  'http://localhost:8080/api/links?limit=0' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 400
+# {"error":{"code":"VALIDATION_ERROR","message":"Query parameter 'limit' must be between 1 and 100"}}
+
+=== GET /api/links/{code} ===
+
+# 12. GET /api/links/{code} — існуюче посилання -> очікується 200
+curl -X 'GET' \
+  'http://localhost:8080/api/links/github' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 200
+# {"code":"github","url":"https://github.com/","shortUrl":"http://localhost:8080/github","clicks":0,"createdAt":"2026-12-06T11:43:32.124Z"}
+
+# 13. GET /api/links/{code} — неіснуючий код -> очікується 404
+curl -X 'GET' \
+  'http://localhost:8080/api/links/nope123' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 404
+# {"error":{"code":"NOT_FOUND","message":"Link 'nope123' not found"}}
+
+=== GET /{code} (перехід) ===
+
+# 14. GET /{code} — перехід (виконано в терміналі; Swagger UI сам іде за 302) -> очікується 302
+curl -i 'http://localhost:8080/github'
+# Відповідь: HTTP 302
+# Location: https://github.com/
+# Found. Redirecting to https://github.com/
+
+# 15. GET /{code} — повторний перехід -> очікується 302
+curl -i 'http://localhost:8080/github'
+# Відповідь: HTTP 302
+# Location: https://github.com/
+# Found. Redirecting to https://github.com/
+
+# 16. GET /{code} — неіснуючий код -> очікується 404
+curl -X 'GET' \
+  'http://localhost:8080/nope123' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 404
+# {"error":{"code":"NOT_FOUND","message":"Link 'nope123' not found"}}
+
+# 17. GET /api/links/{code} — лічильник переходів збільшився (clicks = 2) -> очікується 200
+curl -X 'GET' \
+  'http://localhost:8080/api/links/github' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 200
+# {"code":"github","url":"https://github.com/","shortUrl":"http://localhost:8080/github","clicks":2,"createdAt":"2026-12-06T11:43:32.124Z"}
+
+=== PATCH /api/links/{code} ===
+
+# 18. PATCH /api/links/{code} — зміна адреси -> очікується 200
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/github' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://github.com/Krippi162"
+}'
+# Відповідь: HTTP 200
+# {"code":"github","url":"https://github.com/Krippi162","shortUrl":"http://localhost:8080/github","clicks":2,"createdAt":"2026-12-06T11:43:32.124Z"}
+
+# 19. PATCH /api/links/{code} — некоректна адреса -> очікується 400
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/github' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "ftp://files.example.com"
+}'
+# Відповідь: HTTP 400
+# {"error":{"code":"VALIDATION_ERROR","message":"Field 'url' must use http or https protocol"}}
+
+# 20. PATCH /api/links/{code} — неіснуючий код -> очікується 404
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/nope123' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://a.com"
+}'
+# Відповідь: HTTP 404
+# {"error":{"code":"NOT_FOUND","message":"Link 'nope123' not found"}}
+
+=== DELETE /api/links/{code} ===
+
+# 21. DELETE /api/links/{code} — видалення -> очікується 204
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/16PNloc' \
+  -H 'accept: */*'
+# Відповідь: HTTP 204
+
+# 22. DELETE /api/links/{code} — повторне видалення -> очікується 404
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/16PNloc' \
+  -H 'accept: */*'
+# Відповідь: HTTP 404
+# {"error":{"code":"NOT_FOUND","message":"Link '16PNloc' not found"}}
+
+=== GET /health ===
+
+# 23. GET /health — база доступна -> очікується 200
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 200
+# {"status":"ok","database":"up"}
+
+=== База зупинена (docker compose stop db) ===
+
+# 24. POST /api/links — база недоступна -> очікується 500
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://lnu.edu.ua/"
+}'
+# Відповідь: HTTP 500
+# {"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}
+
+# 25. GET /api/links — база недоступна -> очікується 500
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 500
+# {"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}
+
+# 26. GET /api/links/{code} — база недоступна -> очікується 500
+curl -X 'GET' \
+  'http://localhost:8080/api/links/github' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 500
+# {"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}
+
+# 27. PATCH /api/links/{code} — база недоступна -> очікується 500
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/github' \
+  -H 'accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://github.com/"
+}'
+# Відповідь: HTTP 500
+# {"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}
+
+# 28. DELETE /api/links/{code} — база недоступна -> очікується 500
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/github' \
+  -H 'accept: */*'
+# Відповідь: HTTP 500
+# {"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}
+
+# 29. GET /{code} — база недоступна -> очікується 500
+curl -i 'http://localhost:8080/github'
+# Відповідь: HTTP 500
+# {"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}
+
+# 30. GET /health — база недоступна -> очікується 503
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: application/json'
+# Відповідь: HTTP 503
+# {"status":"error","database":"down"}
+
+=== База знову запущена (docker compose start db) ===
